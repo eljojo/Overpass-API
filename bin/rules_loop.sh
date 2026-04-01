@@ -41,12 +41,28 @@ fi
 
 pushd "$EXEC_DIR" || exit 1
 
+CONSECUTIVE_FAILURES=0
+
 while true; do
 	{
 		START=$(date +%s)
 		echo "$(date '+%F %T'): update started" >>"$DB_DIR/rules_loop.log"
-		./osm3s_query --progress --rules <"$DB_DIR/rules/areas.osm3s"
-		echo "$(date '+%F %T'): update finished" >>"$DB_DIR/rules_loop.log"
+		if ./osm3s_query --progress --rules <"$DB_DIR/rules/areas.osm3s" 2>&1; then
+			echo "$(date '+%F %T'): update finished successfully" >>"$DB_DIR/rules_loop.log"
+			CONSECUTIVE_FAILURES=0
+		else
+			EXIT_CODE=$?
+			CONSECUTIVE_FAILURES=$((CONSECUTIVE_FAILURES + 1))
+			echo "$(date '+%F %T'): update FAILED (exit code $EXIT_CODE, consecutive failures: $CONSECUTIVE_FAILURES)" >>"$DB_DIR/rules_loop.log"
+			echo "Area rules query failed with exit code $EXIT_CODE (failure #$CONSECUTIVE_FAILURES)"
+			if [[ $CONSECUTIVE_FAILURES -ge 3 ]]; then
+				BACKOFF=$((30 * CONSECUTIVE_FAILURES))
+				BACKOFF=$((BACKOFF > 600 ? 600 : BACKOFF))
+				echo "Multiple consecutive failures, backing off for ${BACKOFF}s"
+				sleep "$BACKOFF"
+				continue
+			fi
+		fi
 		WORK_TIME=$(($(date +%s) - START))
 		SLEEP_TIME=$((WORK_TIME * 100 / CPU_LOAD - WORK_TIME))
 		# let SLEEP_TIME be at least 3 seconds

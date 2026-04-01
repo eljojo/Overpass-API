@@ -31,6 +31,8 @@ ADD http://dev.overpass-api.de/releases/osm-3s_v{version}.tar.gz /app/src.tar.gz
 RUN  mkdir -p /app/src \
     && cd /app/src \
     && tar -x -z --strip-components 1 -f ../src.tar.gz \
+    && sed -i '/if (!respect_timeout)/{N;s|if (!respect_timeout)\n      max_allowed_time = 0;|if (!respect_timeout) {\n      max_allowed_time = 0;\n      max_allowed_space = 0;\n    }|}' \
+        overpass_api/dispatch/osm3s_query.cc \
     && autoscan \
     && aclocal \
     && autoheader \
